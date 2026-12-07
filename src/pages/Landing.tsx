@@ -97,6 +97,8 @@ const features = [
   },
 ];
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 export function Landing() {
   const { theme, toggleTheme } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -463,7 +465,7 @@ export function Landing() {
           </div>
 
           <p className="text-xs text-slate-400">
-            © {new Date().getFullYear()} CloudDeploy. Docker • AWS EC2 • Nginx • Ubuntu.
+            © {CURRENT_YEAR} CloudDeploy. Docker • AWS EC2 • Nginx • Ubuntu.
           </p>
         </div>
       </footer>
