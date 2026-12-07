@@ -1,32 +1,37 @@
-# React + TypeScript + Vite
+# CloudDeploy (DeployX) — Frontend Control Plane (Milestone 1)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+CloudDeploy is a modern SaaS deployment console designed to manage Dockerized web applications across AWS EC2, Nginx, and Ubuntu Linux.
 
-Currently, two official plugins are available:
+This repository currently implements **Milestone 1 (25% — Frontend Only)** built with React, TypeScript, Vite, Tailwind CSS, React Router, and Lucide React.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack
 
-## React Compiler
+- **React 19** + **TypeScript**
+- **Vite**
+- **Tailwind CSS v4**
+- **React Router**
+- **Lucide React**
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Getting Started
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Build for production:
+
+```bash
+npm run build
+```
+
+## Implemented Pages
+
+- `/` — Landing Page (Hero, Tech Stack, Features, Documentation Modal, Footer)
+- `/dashboard` — Overview Dashboard (KPI Cards, Deployment Throughput Chart, Recent Activity)
+- `/dashboard/projects` — Projects Management (Filterable Cards, Create Project Modal, Project Detail Modal)
+- `/dashboard/deployments` — Deployment History (Logs Modal, Rollback, Trigger Deployment Modal)
+- `/dashboard/containers` — Container Fleet (Start, Stop, Restart, Remove, Console Modal)
+- `/dashboard/infrastructure` — AWS EC2 & Nginx Host Telemetry
+- `/dashboard/activity` — Filterable Activity Logs & JSON Export
+- `/dashboard/settings` — Theme Toggle & Workspace Defaults
