@@ -1,0 +1,10 @@
+services:
+  clouddeploy-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: clouddeploy-frontend:1.0
+    container_name: clouddeploy-app
+    ports:
+      - "8080:80"
+    restart: unless-stopped
