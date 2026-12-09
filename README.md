@@ -1,24 +1,49 @@
-# CloudDeploy (DeployX) — Dockerized Web Application Deployment on AWS
+# CloudDeploy (DeployX) — Production-Ready Dockerized Web Deployment on AWS
 
-CloudDeploy is a modern SaaS deployment console designed to manage Dockerized web applications across AWS EC2, Nginx, and Ubuntu Linux.
-
-**Current Progress: Milestone 1–3 Prepared (75% Target)**
-- **Milestone 1 (25%)**: React + TypeScript + Vite + Tailwind CSS SaaS Frontend Control Plane
-- **Milestone 2 (50%)**: Multi-stage Dockerization & Production Nginx Configuration
-- **Milestone 3 (75%)**: AWS EC2 Ubuntu Deployment Automation, Security & Operations Guide
+CloudDeploy is a modern SaaS cloud deployment console and production DevOps delivery pipeline built with **React, TypeScript, Vite, Tailwind CSS, Docker, Nginx, AWS EC2, Ubuntu Linux, and GitHub Actions**.
 
 ---
 
-## Project Architecture
+## Project Objectives
+
+1. **Milestone 1 (Frontend)**: Responsive SaaS control plane with Landing page, Overview dashboard, Projects, Deployments, Containers, Infrastructure, Activity Logs, and Settings.
+2. **Milestone 2 (Containerization)**: Multi-stage Docker build (`node:22-alpine` -> `nginx:1.27-alpine`) serving the SPA cleanly with gzip, caching, and security headers.
+3. **Milestone 3 (AWS EC2 Deployment)**: Secure deployment onto an AWS EC2 Ubuntu LTS host with least-privilege Security Groups and SSH hardening.
+4. **Milestone 4 (Production Readiness & Automation)**: GitHub Actions CI/CD, semantic + SHA image versioning, HTTPS/Certbot readiness, container health checks, log rotation, monitoring, and automated rollback.
+
+---
+
+## Architecture Diagram
 
 ```text
-User Browser ──HTTP (Port 80)──▶ AWS EC2 (Ubuntu Server LTS)
-                                   └── Security Group (22: My IP, 80: 0.0.0.0/0)
-                                   └── Docker Engine (restart: unless-stopped)
-                                         └── Container: clouddeploy-app (80:80)
-                                               └── Nginx 1.27 Alpine
-                                                     └── /usr/share/nginx/html (React + Vite SPA)
+Developer Push (main)
+        │
+        ▼
+GitHub Actions (.github/workflows/deploy.yml)
+  ├── Job 1: npm ci ─▶ npm run lint ─▶ npm run build
+  │          └─▶ docker build ─▶ nginx -t ─▶ container /healthz smoke test
+  └── Job 2: docker login ─▶ docker push (:latest, :v1.0.<run>, :sha-<commit>)
+             └─▶ SSH (EC2_SSH_KEY) ─▶ AWS EC2 Ubuntu Server
+                                        │
+        ┌───────────────────────────────┘
+        ▼
+AWS EC2 (CloudDeploy-Server)
+  ├── Security Group: Port 22 (My IP only), Port 80 & 443 (0.0.0.0/0)
+  ├── Docker Engine (json-file log rotation, restart: unless-stopped)
+  │     └── Container: clouddeploy-app (Nginx 1.27 Alpine + React SPA)
+  │           └── Healthcheck: GET /healthz -> 200 OK
+  └── Optional Host Nginx + Certbot (HTTPS 443 -> 127.0.0.1:8080)
 ```
+
+---
+
+## Technologies Used
+
+- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router, Lucide React
+- **Containerization**: Docker, Multi-stage `Dockerfile`, Docker Compose
+- **Web Server / Proxy**: Nginx 1.27 Alpine, Host Nginx + Let's Encrypt Certbot
+- **Cloud & OS**: AWS EC2, Ubuntu Server 24.04 LTS
+- **CI/CD & Automation**: GitHub Actions, OpenSSH, Bash ops scripts (`deploy/`)
 
 ---
 
@@ -26,196 +51,219 @@ User Browser ──HTTP (Port 80)──▶ AWS EC2 (Ubuntu Server LTS)
 
 ```text
 DeployX/
+├── .github/
+│   └── workflows/
+│       └── deploy.yml              # CI/CD build, Docker validation, push & EC2 deploy
 ├── deploy/
-│   ├── ec2-deploy.sh         # Pull/load Docker image and run clouddeploy-app on port 80
-│   ├── ec2-setup.sh          # Install Docker Engine, CLI, and Compose plugin on Ubuntu
-│   └── ec2-verify.sh         # Verify SPA routes, /healthz, logs, and container restart
+│   ├── ec2-deploy.sh               # Pull-first safe container swap + auto-rollback
+│   ├── ec2-monitor.sh              # Host & container CPU/RAM/disk/health diagnostics
+│   ├── ec2-rollback.sh             # Restore previous working image tag
+│   ├── ec2-setup.sh                # Ubuntu Docker Engine & Compose installation
+│   ├── ec2-verify.sh               # Verify SPA routes, /healthz & restart recovery
+│   ├── logrotate-clouddeploy       # Host Nginx log rotation config
+│   ├── nginx-ssl.conf.template     # Host Nginx HTTP->HTTPS reverse proxy template
+│   └── ssl-setup.sh                # Automated Let's Encrypt Certbot provisioning
 ├── public/
-├── src/                      # React + TypeScript SaaS frontend (Milestone 1)
+├── src/                            # Milestone 1 React + TypeScript application
 ├── .dockerignore
-├── .gitattributes            # Enforces LF line endings for deploy/*.sh
-├── .gitignore                # Blocks *.pem, *.ppk, *.key, .aws/, .env, and *.tar.gz
-├── docker-compose.yml
-├── Dockerfile                # Multi-stage Node 22 build -> Nginx 1.27 runtime
-├── nginx.conf                # SPA fallback, gzip, asset caching, security headers
+├── .gitattributes                  # Enforces LF line endings for deploy/*.sh
+├── .gitignore                      # Excludes node_modules, dist, *.pem, *.key, .aws/, .env
+├── docker-compose.yml              # Local Compose config with healthcheck & log rotation
+├── Dockerfile                      # Multi-stage Node 22 -> Nginx 1.27 production image
+├── nginx.conf                      # Container Nginx SPA routing, caching, gzip & headers
 ├── package.json
 └── README.md
 ```
 
 ---
 
-## Milestone 2: Local Docker Build & Run
+## Frontend Setup (Local Development)
 
-Build the production image locally:
-
-```powershell
-docker build -t clouddeploy-frontend:1.0 .
+```bash
+npm install
+npm run dev
 ```
 
-Run locally on port `8080`:
+Run linter and production bundle check:
 
-```powershell
-docker run -d --name clouddeploy-app -p 8080:80 clouddeploy-frontend:1.0
+```bash
+npm run lint
+npm run build
 ```
 
 ---
 
-## Milestone 3: AWS EC2 Deployment Guide
+## Docker Setup
 
-### 1. AWS Account & Cost Safety (Before Provisioning)
-1. Open **AWS Billing and Cost Management -> Free Tier / Credits** to confirm your account's current Free Tier or Free Plan eligibility (do not assume an instance type is free without checking your account).
-2. Create a **Zero-Spend or Low-Spend Budget Alert** (e.g., USD \$1.00–\$5.00 monthly threshold) under **Budgets -> Create budget**.
-3. Avoid unnecessary paid add-ons: do **not** attach extra Elastic Load Balancers, NAT Gateways, or unattached Elastic IPs.
-4. Use minimal storage (**10–15 GB gp3 EBS** instead of oversized volumes) and stop/terminate the EC2 instance when testing finishes.
-
-### 2. Create AWS EC2 Instance (AWS Console)
-1. Go to **EC2 -> Instances -> Launch instances**.
-2. **Name**: `CloudDeploy-Server`
-3. **AMI (OS)**: **Ubuntu Server 24.04 LTS (HVM), SSD Volume Type** (64-bit x86).
-4. **Instance type**: Choose an eligible low-cost x86 instance compatible with Docker (for example `t2.micro` or `t3.micro` / `t3.small` depending on your account's Free Tier eligibility; `t3.micro` / `t2.micro` has 1 GB RAM which runs the pre-built Nginx `clouddeploy-frontend:1.0` image comfortably).
-5. **Key pair**: Create a new RSA `.pem` key pair (e.g., `clouddeploy-key.pem`) and store it safely outside the Git repository (e.g., `C:\Users\<YourUser>\.ssh\clouddeploy-key.pem`).
-6. **Storage**: `12 GB` `gp3` root volume.
-
-### 3. Security Group Configuration
-Create a dedicated security group (e.g., `clouddeploy-sg`) with **only** these inbound rules:
-
-| Type | Protocol | Port | Source | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **SSH** | TCP | `22` | **My IP** (`<your-ip>/32`) | Restricts administrative shell access solely to your current IP |
-| **HTTP** | TCP | `80` | `0.0.0.0/0` (and `::/0` if IPv6 enabled) | Serves the public CloudDeploy web interface via Nginx |
-
-> **Security Note**: Never expose port `22` to `0.0.0.0/0`, never expose Docker daemon ports (`2375`/`2376`), and never open unused database/management ports.
-
-### 4. Connect to EC2 from Windows PowerShell
-Protect your private key permissions and connect via OpenSSH (`ssh.exe`):
+Build and run locally using Docker:
 
 ```powershell
-# Restrict key permissions to your Windows user only
-icacls "$env:USERPROFILE\.ssh\clouddeploy-key.pem" /inheritance:r
-icacls "$env:USERPROFILE\.ssh\clouddeploy-key.pem" /grant:r "$($env:USERNAME):R"
-
-# Connect to the Ubuntu server
-ssh -i "$env:USERPROFILE\.ssh\clouddeploy-key.pem" ubuntu@<EC2-PUBLIC-IP>
+docker build -t clouddeploy-frontend:1.0 .
+docker run -d --name clouddeploy-app --restart unless-stopped -p 8080:80 clouddeploy-frontend:1.0
 ```
 
-Once connected, verify system resources on Ubuntu:
+Or with Docker Compose (includes health check and `json-file` log rotation):
 
-```bash
-lsb_release -a
-uname -m
-free -h
-df -h /
+```powershell
+docker compose up -d --build
 ```
 
-### 5. Prepare Ubuntu Server & Install Docker
-Clone the repository (or copy `deploy/`) onto EC2 and run the setup script:
+Verify locally at `http://localhost:8080` and `http://localhost:8080/healthz`.
 
-```bash
-git clone https://github.com/Mohan5047/DeployX.git
-cd DeployX
-chmod +x deploy/*.sh
-./deploy/ec2-setup.sh
-```
+---
 
-Reconnect SSH (or run `newgrp docker`) and confirm:
+## AWS EC2 Configuration
 
-```bash
-docker --version
-docker compose version
-sudo systemctl status docker
-```
-
-### 6. Deploy CloudDeploy Application
-
-#### Option A — Using Docker Hub (Recommended)
-1. On your local machine (with Docker Desktop running):
-   ```powershell
-   docker login
-   docker tag clouddeploy-frontend:1.0 <dockerhub-username>/clouddeploy-frontend:1.0
-   docker push <dockerhub-username>/clouddeploy-frontend:1.0
-   ```
-2. On the EC2 Ubuntu instance:
+1. Confirm Free Tier / Free Plan eligibility in **AWS Billing -> Free Tier** and create a **Budget Alert** before launching resources.
+2. Launch an instance named `CloudDeploy-Server` with **Ubuntu Server 24.04 LTS (64-bit x86)**, an eligible low-cost instance type (e.g., `t3.micro` / `t2.micro`), and `12 GB gp3` storage.
+3. Configure Security Group `clouddeploy-sg`:
+   - **SSH (TCP `22`)**: Source = **My IP** (`<your-ip>/32`) only.
+   - **HTTP (TCP `80`)**: Source = `0.0.0.0/0` (and `::/0` if IPv6 enabled).
+   - **HTTPS (TCP `443`)**: Source = `0.0.0.0/0` (enable when configuring a domain + SSL).
+4. Prepare Ubuntu & Docker via SSH:
    ```bash
-   ./deploy/ec2-deploy.sh --image <dockerhub-username>/clouddeploy-frontend:1.0
+   git clone https://github.com/Mohan5047/DeployX.git
+   cd DeployX && chmod +x deploy/*.sh
+   ./deploy/ec2-setup.sh
+   newgrp docker
    ```
 
-#### Option B — Without Docker Hub (Secure `scp` Transfer)
-1. On your local machine:
-   ```powershell
-   docker save clouddeploy-frontend:1.0 | gzip > clouddeploy-frontend-1.0.tar.gz
-   scp -i "$env:USERPROFILE\.ssh\clouddeploy-key.pem" clouddeploy-frontend-1.0.tar.gz ubuntu@<EC2-PUBLIC-IP>:~/
-   ```
-2. On the EC2 Ubuntu instance:
+---
+
+## Nginx Configuration
+
+- **Container Nginx ([nginx.conf](nginx.conf))**:
+  - `server_tokens off;` hides server version headers.
+  - `try_files $uri $uri/ /index.html;` handles all React Router client routes on refresh.
+  - `/assets/` cached `1y` (`public, immutable`); `index.html` served with `no-cache, no-store, must-revalidate`.
+  - Gzip compression enabled for JS, CSS, HTML, JSON, and SVG.
+  - Security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
+  - `/healthz` returns `200 ok` without cluttering access logs.
+  - `error_page 500 502 503 504 /50x.html;` handles server-side faults cleanly.
+
+---
+
+## CI/CD Architecture & GitHub Actions Workflow
+
+The pipeline in [.github/workflows/deploy.yml](.github/workflows/deploy.yml) triggers automatically on pushes to `main` (and manually via `workflow_dispatch`):
+
+1. **`build-and-validate` Job**:
+   - Checks out code, installs dependencies (`npm ci`), runs `npm run lint` and `npm run build`.
+   - Builds the production Docker image, runs `nginx -t` inside the container, and smoke-tests `/healthz`, `/`, and `/dashboard/projects`.
+2. **`publish-and-deploy` Job**:
+   - Verifies required GitHub Repository Secrets before publishing:
+     - `DOCKERHUB_USERNAME`
+     - `DOCKERHUB_TOKEN` (Docker Hub Access Token, not your account password)
+     - `EC2_HOST` (EC2 Public IPv4 or hostname)
+     - `EC2_USER` (`ubuntu`)
+     - `EC2_SSH_KEY` (private `.pem` contents)
+     - Optional Repository Variable: `EC2_HOST_PORT` (`80` by default, or `8080` when host Nginx terminates HTTPS)
+   - Tags and pushes images to Docker Hub (`:latest`, `:v1.0.<run_number>`, `:sha-<short_sha>`).
+   - Connects to EC2 over SSH using a temporary `0600` key file wiped on exit, pulls the new image **before** stopping the active container, saves the previous tag to `~/.clouddeploy/previous_image`, swaps `clouddeploy-app`, checks `/healthz`, and automatically rolls back if health checks fail.
+
+---
+
+## Docker Image Versioning
+
+Every release publishes three immutable/trackable tags:
+- `<user>/clouddeploy-frontend:latest` — convenience tag for the newest main build
+- `<user>/clouddeploy-frontend:v1.0.<run_number>` — monotonically increasing CI release tag
+- `<user>/clouddeploy-frontend:sha-<short_sha>` — exact Git commit traceability (used for EC2 deploys)
+
+Keeping previous tagged images on EC2 allows deterministic one-command rollbacks without rebuilding.
+
+---
+
+## HTTPS & SSL Configuration (Let's Encrypt + Certbot)
+
+### Prerequisites (Custom Domain Required)
+1. Own a registered domain name and create an **A record** pointing `<your-domain>` to your **EC2 Public IPv4**.
+2. Open inbound **TCP Port 443** in the EC2 Security Group.
+3. Run the CloudDeploy container bound to loopback port `8080`:
    ```bash
-   ./deploy/ec2-deploy.sh --tar ~/clouddeploy-frontend-1.0.tar.gz
+   HOST_PORT=8080 ./deploy/ec2-deploy.sh --image <dockerhub-user>/clouddeploy-frontend:latest
+   ```
+4. Provision SSL certificates and automatic renewal:
+   ```bash
+   ./deploy/ssl-setup.sh <your-domain> <your-email>
+   ```
+5. Verify HTTPS and renewal timer:
+   ```bash
+   curl -I https://<your-domain>/healthz
+   sudo certbot renew --dry-run
    ```
 
-### 7. Public Access & Verification
-Once deployed, access CloudDeploy at:
-- `http://<EC2-PUBLIC-IP>`
-- `http://<EC2-PUBLIC-IP>/dashboard`
-- `http://<EC2-PUBLIC-IP>/healthz`
+### HTTP-Only Testing Alternative (No Custom Domain)
+If you do not own a domain yet, keep `HOST_PORT=80` (default) so the container serves directly over `http://<EC2-PUBLIC-IP>` without Certbot.
 
-Run the automated verification script on EC2 (or pass `http://<EC2-PUBLIC-IP>`):
+---
 
-```bash
-./deploy/ec2-verify.sh http://<EC2-PUBLIC-IP>
-```
+## Monitoring & Health Checks
 
-### 8. Container Management Commands on EC2
-
-| Command | Purpose |
-| :--- | :--- |
-| `docker ps` | Confirm `clouddeploy-app` is running and healthy on `0.0.0.0:80->80/tcp` |
-| `docker images` | List downloaded/loaded images and sizes |
-| `docker logs clouddeploy-app` | View Nginx startup messages, access logs, and any errors |
-| `docker inspect clouddeploy-app` | Inspect restart policy (`unless-stopped`), port bindings, and health state |
-| `docker restart clouddeploy-app` | Restart Nginx container cleanly |
-| `docker stop clouddeploy-app` | Stop the running container |
-| `docker start clouddeploy-app` | Start the stopped container |
-
-Verify automatic recovery after Docker daemon restart:
+Run the lightweight monitoring report on EC2:
 
 ```bash
-sudo systemctl restart docker
-docker ps --filter "name=clouddeploy-app"
+./deploy/ec2-monitor.sh
 ```
+
+Useful diagnostic commands (zero paid monitoring tools required):
+
+```bash
+docker ps                                              # Container status & health
+docker stats --no-stream clouddeploy-app               # Live CPU & memory usage
+docker inspect clouddeploy-app --format '{{json .State.Health}}'
+free -h && df -h / && uptime                           # Host memory, disk & load
+curl -fsS http://127.0.0.1/healthz                     # Nginx liveness probe
+```
+
+---
+
+## Logging & Log Rotation
+
+- **Container Logs (`json-file` rotation)**: Both `docker-compose.yml` and `deploy/ec2-deploy.sh` cap container logs at `10 MB` × `5` files (`max-size=10m`, `max-file=5`) so logs never fill the EC2 root disk.
+- **Inspect Logs**:
+  ```bash
+  docker logs -f clouddeploy-app          # Stream live Nginx access & error logs
+  docker logs --tail 100 clouddeploy-app # Inspect recent 100 log lines
+  ```
+- **Host Nginx Log Rotation** (when using host Nginx + SSL):
+  ```bash
+  sudo cp deploy/logrotate-clouddeploy /etc/logrotate.d/clouddeploy
+  sudo logrotate -d /etc/logrotate.d/clouddeploy
+  ```
+- **Log Hygiene**: Never echo SSH keys, Docker tokens, or `.env` values into stdout or log files.
+
+---
+
+## Backup & Rollback
+
+1. **Automatic Previous Tag Tracking**: `deploy/ec2-deploy.sh` and GitHub Actions store the last working image tag in `~/.clouddeploy/previous_image` and keep that image cached on EC2.
+2. **Rollback to Previous Working Version**:
+   ```bash
+   ./deploy/ec2-rollback.sh
+   ```
+   Or roll back to a specific commit/version tag:
+   ```bash
+   ./deploy/ec2-rollback.sh <dockerhub-user>/clouddeploy-frontend:sha-<previous_sha>
+   ```
+3. **Configuration Backup**: All Nginx, Compose, Dockerfile, and deployment scripts are version-controlled in GitHub; before modifying `/etc/nginx` on EC2, back up `/etc/nginx/sites-available` with `sudo tar -czf ~/nginx-backup-$(date +%F).tar.gz /etc/nginx`.
+
+---
+
+## Troubleshooting
+
+- **GitHub Actions `publish-and-deploy` skipped**: Add all 5 secrets (`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`) in **GitHub Repo -> Settings -> Secrets and variables -> Actions**.
+- **SSH failure in CI**: Confirm Security Group port `22` permits GitHub Actions runner connections or deploy manually via `deploy/ec2-deploy.sh` from your SSH session.
+- **Health check failure during deploy**: `deploy/ec2-deploy.sh` prints the last 30 container log lines and automatically rolls back to `~/.clouddeploy/previous_image`.
+- **Port 80 conflict when enabling host Nginx + SSL**: Deploy the container with `HOST_PORT=8080` so host Nginx owns `80` and `443`.
+- **Certbot fails**: Verify DNS `A` record propagation (`dig +short <your-domain>`) and Security Group port `80` openness before running `deploy/ssl-setup.sh`.
 
 ---
 
 ## Deployment Screenshots
 
-After deploying to your live EC2 instance, add real screenshots under `screenshots/`:
-
-```text
-screenshots/
-  aws-ec2-instance.png    # EC2 Console showing CloudDeploy-Server running + Public IPv4
-  docker-running.png      # SSH terminal output of docker ps, docker logs, and curl /healthz
-  clouddeploy-live.png    # Browser showing http://<EC2-PUBLIC-IP>
-```
-
----
-
-## Troubleshooting Guide
-
-- **SSH Connection Timeout**: Confirm EC2 instance state is `Running`, you used `ubuntu@<EC2-PUBLIC-IP>`, and Security Group port `22` matches your current public IP (`curl ifconfig.me`).
-- **SSH `Permission denied (publickey)` / `UNPROTECTED PRIVATE KEY FILE`**: Run the `icacls` commands above so only your Windows user has read access to `.pem`.
-- **Docker `permission denied` on socket**: Run `sudo usermod -aG docker $USER` and start a new SSH session.
-- **Docker Image Pull Failure**: Verify the image is public on Docker Hub or run `docker login` before `docker pull`, or use Option B (`scp` tarball).
-- **Container Exiting Immediately**: Check `docker logs clouddeploy-app` and ensure `nginx -g "daemon off;"` is the container command.
-- **Port 80 Connection Failure**: Verify Security Group inbound HTTP `80` allows `0.0.0.0/0` and nothing else on Ubuntu (like host `apache2` or `nginx`) is already binding port `80` (`sudo ss -tulpn | grep :80`).
-- **React Routing 404 on Refresh**: Ensure `nginx.conf` is mounted/copied to `/etc/nginx/conf.d/default.conf` with `try_files $uri $uri/ /index.html;`.
-
----
-
-## Cleanup & Security Best Practices
-
-When finished testing:
-1. **Stop** (`Instance state -> Stop instance`) to pause EC2 compute billing while keeping EBS storage, **or Terminate** (`Terminate instance`) to delete the VM and root EBS volume completely.
-2. Check **EC2 -> Elastic IPs**, **Volumes**, and **Snapshots** to ensure no orphaned billable resources remain.
-3. On EC2 before stopping/removing containers:
-   ```bash
-   docker stop clouddeploy-app && docker rm clouddeploy-app
-   docker image prune -a
-   ```
-4. Never commit `.pem` SSH keys, `.aws/` credentials, or Docker Hub tokens to GitHub.
+Add real captures under `screenshots/` once your AWS EC2 & GitHub Actions runs are live:
+- `screenshots/aws-ec2-instance.png`
+- `screenshots/docker-running.png`
+- `screenshots/clouddeploy-live.png`
+- `screenshots/github-actions-pipeline.png`
