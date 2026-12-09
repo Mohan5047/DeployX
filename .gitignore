@@ -22,3 +22,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cloud credentials, SSH private keys, and Docker image archives
+*.pem
+*.ppk
+*.key
+.aws/
+.env
+.env.*
+*.tar
+*.tar.gz
