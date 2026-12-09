@@ -1,0 +1,16 @@
+# Host Nginx Log Rotation Policy (install to /etc/logrotate.d/clouddeploy when using host Nginx + SSL)
+/var/log/nginx/clouddeploy_*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        if [ -f /var/run/nginx.pid ]; then
+            kill -USR1 "$(cat /var/run/nginx.pid)"
+        fi
+    endscript
+}
