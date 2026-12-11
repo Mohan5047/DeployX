@@ -32,3 +32,14 @@ dist-ssr
 .env.*
 *.tar
 *.tar.gz
+
+# Terraform state, local cache, and secret variable files
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.secret.tfvars
+*.auto.tfvars
+override.tf
+override.tf.json
