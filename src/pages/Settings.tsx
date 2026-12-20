@@ -1,27 +1,41 @@
 import { Check, Moon, Save, Sun } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../context/AppContext';
+import type { WorkspaceSettings } from '../data/mockData';
 
 export function Settings() {
-  const { theme, setTheme, addActivityLog } = useApp();
+  const { theme, setTheme, settings, saveSettings } = useApp();
 
-  const [workspaceName, setWorkspaceName] = useState('CloudDeploy Production');
-  const [adminEmail, setAdminEmail] = useState('mohan@clouddeploy.io');
-  const [defaultRegion, setDefaultRegion] = useState('us-east-1');
-  const [autoTls, setAutoTls] = useState(true);
-  const [deployAlerts, setDeployAlerts] = useState(true);
+  const [draft, setDraft] = useState<Partial<WorkspaceSettings>>({});
   const [savedBanner, setSavedBanner] = useState(false);
+
+  const workspaceName = draft.workspaceName ?? settings.workspaceName;
+  const adminEmail = draft.adminEmail ?? settings.adminEmail;
+  const defaultRegion = draft.defaultRegion ?? settings.defaultRegion;
+  const autoTls = draft.autoTls ?? settings.autoTls;
+  const deployAlerts = draft.deployAlerts ?? settings.deployAlerts;
+
+  const setWorkspaceName = (value: string) =>
+    setDraft((prev) => ({ ...prev, workspaceName: value }));
+  const setAdminEmail = (value: string) =>
+    setDraft((prev) => ({ ...prev, adminEmail: value }));
+  const setDefaultRegion = (value: string) =>
+    setDraft((prev) => ({ ...prev, defaultRegion: value }));
+  const setAutoTls = (value: boolean) =>
+    setDraft((prev) => ({ ...prev, autoTls: value }));
+  const setDeployAlerts = (value: boolean) =>
+    setDraft((prev) => ({ ...prev, deployAlerts: value }));
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Updated workspace settings',
-      target: workspaceName,
-      category: 'Security',
-      status: 'Success',
-      details: `Default AWS region set to ${defaultRegion}; Auto TLS: ${autoTls ? 'Enabled' : 'Disabled'}.`,
+    saveSettings({
+      workspaceName,
+      adminEmail,
+      defaultRegion,
+      autoTls,
+      deployAlerts,
     });
+    setDraft({});
     setSavedBanner(true);
     window.setTimeout(() => setSavedBanner(false), 2500);
   };

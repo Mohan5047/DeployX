@@ -79,6 +79,22 @@ export interface NotificationItem {
   type: 'success' | 'warning' | 'info' | 'error';
 }
 
+export interface WorkspaceSettings {
+  workspaceName: string;
+  adminEmail: string;
+  defaultRegion: string;
+  autoTls: boolean;
+  deployAlerts: boolean;
+}
+
+export const initialSettings: WorkspaceSettings = {
+  workspaceName: 'CloudDeploy Production',
+  adminEmail: 'mohan@clouddeploy.io',
+  defaultRegion: 'us-east-1',
+  autoTls: true,
+  deployAlerts: true,
+};
+
 export const initialProjects: Project[] = [
   {
     id: 'prj-01',

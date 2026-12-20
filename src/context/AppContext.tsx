@@ -11,12 +11,16 @@ import {
   initialDeployments,
   initialNotifications,
   initialProjects,
+  initialSettings,
+  serverNodes,
   type ActivityLog,
   type Container,
   type ContainerStatus,
   type Deployment,
   type NotificationItem,
   type Project,
+  type ServerNode,
+  type WorkspaceSettings,
 } from '../data/mockData';
 
 type Theme = 'light' | 'dark';
@@ -30,10 +34,21 @@ export interface NewProjectInput {
   port: number;
 }
 
+interface BackendStateSnapshot {
+  projects: Project[];
+  deployments: Deployment[];
+  containers: Container[];
+  nodes: ServerNode[];
+  activityLogs: ActivityLog[];
+  notifications: NotificationItem[];
+  settings: WorkspaceSettings;
+}
+
 interface AppContextValue {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  backendConnected: boolean;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   projects: Project[];
@@ -45,11 +60,15 @@ interface AppContextValue {
   containers: Container[];
   updateContainerStatus: (containerId: string, status: ContainerStatus) => void;
   removeContainer: (containerId: string) => void;
+  nodes: ServerNode[];
+  reloadNginx: (nodeId: string) => void;
   activityLogs: ActivityLog[];
   addActivityLog: (entry: Omit<ActivityLog, 'id' | 'timestamp'>) => void;
   notifications: NotificationItem[];
   markAllNotificationsRead: () => void;
   markNotificationRead: (id: string) => void;
+  settings: WorkspaceSettings;
+  saveSettings: (next: WorkspaceSettings) => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -78,12 +97,40 @@ function formatCurrentDateTime(): string {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
+  const [backendConnected, setBackendConnected] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [deployments, setDeployments] = useState<Deployment[]>(initialDeployments);
   const [containers, setContainers] = useState<Container[]>(initialContainers);
+  const [nodes, setNodes] = useState<ServerNode[]>(serverNodes);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(initialActivityLogs);
   const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [settings, setSettings] = useState<WorkspaceSettings>(initialSettings);
+
+  const applySnapshot = (snapshot: BackendStateSnapshot) => {
+    setProjects(snapshot.projects);
+    setDeployments(snapshot.deployments);
+    setContainers(snapshot.containers);
+    if (snapshot.nodes) setNodes(snapshot.nodes);
+    setActivityLogs(snapshot.activityLogs);
+    setNotifications(snapshot.notifications);
+    if (snapshot.settings) setSettings(snapshot.settings);
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/state', { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as BackendStateSnapshot;
+        applySnapshot(data);
+        setBackendConnected(true);
+      })
+      .catch(() => {
+        setBackendConnected(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -103,6 +150,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setThemeState(next);
   };
 
+  const syncRequest = async (url: string, options: RequestInit) => {
+    try {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      if (!res.ok) return;
+      setBackendConnected(true);
+      const data = (await res.json()) as Partial<BackendStateSnapshot> & {
+        state?: BackendStateSnapshot;
+      };
+      if (data.state) {
+        applySnapshot(data.state);
+      } else if (data.projects && data.deployments && data.containers && data.activityLogs) {
+        applySnapshot(data as BackendStateSnapshot);
+      }
+    } catch {
+      // Keep optimistic local state when backend is unavailable
+    }
+  };
+
   const addActivityLog = (entry: Omit<ActivityLog, 'id' | 'timestamp'>) => {
     const newLog: ActivityLog = {
       ...entry,
@@ -110,6 +178,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       timestamp: formatCurrentTime(),
     };
     setActivityLogs((prev) => [newLog, ...prev]);
+
+    void fetch('/api/activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((logs: ActivityLog[] | null) => {
+        if (Array.isArray(logs)) {
+          setActivityLogs(logs);
+          setBackendConnected(true);
+        }
+      })
+      .catch(() => {});
   };
 
   const addNotification = (item: Omit<NotificationItem, 'id' | 'time' | 'read'>) => {
@@ -134,7 +216,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newProject: Project = {
       id: `prj-${String(projects.length + 1).padStart(2, '0')}`,
       name: slug || `project-${projects.length + 1}`,
-      description: input.description.trim() || 'Dockerized web service configured for AWS EC2 & Nginx.',
+      description:
+        input.description.trim() ||
+        'Dockerized web service configured for AWS EC2 & Nginx.',
       stack: input.stack.length > 0 ? input.stack : ['Docker', 'AWS EC2', 'Nginx'],
       status: 'Running',
       lastUpdated: 'Just now',
@@ -175,19 +259,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     setDeployments((prev) => [newDeployment, ...prev]);
 
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Created project & provisioned container',
-      target: newProject.name,
-      category: 'Deployment',
-      status: 'Success',
-      details: `Provisioned Docker container on ${newProject.region} behind Nginx port ${newProject.port}.`,
-    });
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Created project & provisioned container',
+        target: newProject.name,
+        category: 'Deployment',
+        status: 'Success',
+        details: `Provisioned Docker container on ${newProject.region} behind Nginx port ${newProject.port}.`,
+      },
+      ...prev,
+    ]);
 
     addNotification({
       title: 'Project created',
       message: `${newProject.name} is now live on ${newProject.domain}.`,
       type: 'success',
+    });
+
+    void syncRequest('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(input),
     });
 
     return newProject;
@@ -203,14 +297,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         p.id === projectId ? { ...p, status: nextStatus, lastUpdated: 'Just now' } : p,
       ),
     );
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action:
+          nextStatus === 'Running' ? 'Started project service' : 'Stopped project service',
+        target: target.name,
+        category: 'Container',
+        status: nextStatus === 'Running' ? 'Success' : 'Warning',
+        details: `Project state transitioned to ${nextStatus}.`,
+      },
+      ...prev,
+    ]);
 
-    addActivityLog({
-      actor: 'Mohan V',
-      action: nextStatus === 'Running' ? 'Started project service' : 'Stopped project service',
-      target: target.name,
-      category: 'Container',
-      status: nextStatus === 'Running' ? 'Success' : 'Warning',
-      details: `Project state transitioned to ${nextStatus}.`,
+    void syncRequest(`/api/projects/${encodeURIComponent(projectId)}/toggle`, {
+      method: 'PATCH',
     });
   };
 
@@ -238,20 +341,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
         p.id === project.id ? { ...p, status: 'Running', lastUpdated: 'Just now' } : p,
       ),
     );
-
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Triggered deployment',
-      target: `${project.name} (${depId})`,
-      category: 'Deployment',
-      status: 'Success',
-      details: `Deployed ${environment} build via Docker image update.`,
-    });
-
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Triggered deployment',
+        target: `${project.name} (${depId})`,
+        category: 'Deployment',
+        status: 'Success',
+        details: `Deployed ${environment} build via Docker image update.`,
+      },
+      ...prev,
+    ]);
     addNotification({
       title: 'Deployment completed',
       message: `${project.name} (${depId}) deployed to ${environment}.`,
       type: 'success',
+    });
+
+    void syncRequest('/api/deployments', {
+      method: 'POST',
+      body: JSON.stringify({ projectId: project.id, environment }),
     });
   };
 
@@ -274,19 +385,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
 
     setDeployments((prev) => [rollbackEntry, ...prev]);
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Rolled back deployment',
-      target: `${dep.projectName} to ${dep.id}`,
-      category: 'Deployment',
-      status: 'Warning',
-      details: `Reverted container tag to commit ${dep.commit}.`,
-    });
-
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Rolled back deployment',
+        target: `${dep.projectName} to ${dep.id}`,
+        category: 'Deployment',
+        status: 'Warning',
+        details: `Reverted container tag to commit ${dep.commit}.`,
+      },
+      ...prev,
+    ]);
     addNotification({
       title: 'Rollback complete',
       message: `${dep.projectName} restored to snapshot ${dep.commit}.`,
       type: 'info',
+    });
+
+    void syncRequest(`/api/deployments/${encodeURIComponent(deploymentId)}/rollback`, {
+      method: 'POST',
     });
   };
 
@@ -301,19 +420,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...c,
           status,
           cpu: status === 'Stopped' ? '0.0%' : status === 'Restarting' ? '18.5%' : '11.2%',
-          memory: status === 'Stopped' ? '0 MB / 512 MB' : c.memory === '0 MB / 512 MB' ? '142 MB / 512 MB' : c.memory,
+          memory:
+            status === 'Stopped'
+              ? '0 MB / 512 MB'
+              : c.memory === '0 MB / 512 MB'
+                ? '142 MB / 512 MB'
+                : c.memory,
           uptime: status === 'Stopped' ? 'Stopped' : '0d 00h',
         };
       }),
     );
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: `Container ${status.toLowerCase()}`,
+        target: target.name,
+        category: 'Container',
+        status: status === 'Stopped' ? 'Warning' : 'Success',
+        details: `Updated container state on ${target.node}.`,
+      },
+      ...prev,
+    ]);
 
-    addActivityLog({
-      actor: 'Mohan V',
-      action: `Container ${status.toLowerCase()}`,
-      target: target.name,
-      category: 'Container',
-      status: status === 'Stopped' ? 'Warning' : 'Success',
-      details: `Simulated Docker state change on ${target.node}.`,
+    void syncRequest(`/api/containers/${encodeURIComponent(containerId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
     });
   };
 
@@ -321,24 +454,84 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const target = containers.find((c) => c.id === containerId);
     if (!target) return;
     setContainers((prev) => prev.filter((c) => c.id !== containerId));
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Removed container',
-      target: target.name,
-      category: 'Container',
-      status: 'Warning',
-      details: `Removed stopped container ${target.id.slice(0, 12)} from ${target.node}.`,
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Removed container',
+        target: target.name,
+        category: 'Container',
+        status: 'Warning',
+        details: `Removed stopped container ${target.id.slice(0, 12)} from ${target.node}.`,
+      },
+      ...prev,
+    ]);
+
+    void syncRequest(`/api/containers/${encodeURIComponent(containerId)}`, {
+      method: 'DELETE',
+    });
+  };
+
+  const reloadNginx = (nodeId: string) => {
+    const node = nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    setNodes((prev) =>
+      prev.map((n) => (n.id === nodeId ? { ...n, nginxStatus: 'Active' } : n)),
+    );
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Reloaded Nginx proxy',
+        target: node.name,
+        category: 'Infrastructure',
+        status: 'Success',
+        details: `Graceful Nginx reload executed on ${node.publicIp} (${node.region}).`,
+      },
+      ...prev,
+    ]);
+
+    void syncRequest(`/api/infrastructure/${encodeURIComponent(nodeId)}/reload-nginx`, {
+      method: 'POST',
     });
   };
 
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    void fetch('/api/notifications/read-all', { method: 'POST' }).catch(() => {});
   };
 
   const markNotificationRead = (id: string) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
     );
+    void fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH',
+    }).catch(() => {});
+  };
+
+  const saveSettings = (next: WorkspaceSettings) => {
+    setSettings(next);
+    setActivityLogs((prev) => [
+      {
+        id: `log-${Date.now().toString(36)}`,
+        timestamp: formatCurrentTime(),
+        actor: 'Mohan V',
+        action: 'Updated workspace settings',
+        target: next.workspaceName,
+        category: 'Security',
+        status: 'Success',
+        details: `Default AWS region set to ${next.defaultRegion}; Auto TLS: ${next.autoTls ? 'Enabled' : 'Disabled'}.`,
+      },
+      ...prev,
+    ]);
+
+    void syncRequest('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(next),
+    });
   };
 
   return (
@@ -347,6 +540,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         theme,
         toggleTheme,
         setTheme,
+        backendConnected,
         searchQuery,
         setSearchQuery,
         projects,
@@ -358,11 +552,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         containers,
         updateContainerStatus,
         removeContainer,
+        nodes,
+        reloadNginx,
         activityLogs,
         addActivityLog,
         notifications,
         markAllNotificationsRead,
         markNotificationRead,
+        settings,
+        saveSettings,
       }}
     >
       {children}

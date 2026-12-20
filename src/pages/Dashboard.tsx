@@ -11,16 +11,16 @@ import { Link } from 'react-router-dom';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
-import { deploymentChartData, serverNodes } from '../data/mockData';
+import { deploymentChartData } from '../data/mockData';
 
 export function Dashboard() {
-  const { projects, deployments, containers, activityLogs, searchQuery } = useApp();
+  const { projects, deployments, containers, nodes, activityLogs, searchQuery } = useApp();
 
   const runningContainersCount = containers.filter((c) => c.status === 'Running').length;
   const activeDeploymentsCount = deployments.filter(
     (d) => d.status === 'Deploying' || d.status === 'Success',
   ).length;
-  const healthyNodes = serverNodes.filter((n) => n.status === 'Healthy').length;
+  const healthyNodes = nodes.filter((n) => n.status === 'Healthy').length;
 
   const query = searchQuery.trim().toLowerCase();
   const filteredActivity = activityLogs
@@ -105,7 +105,7 @@ export function Dashboard() {
         />
         <StatCard
           title="Server Status"
-          value={`${healthyNodes} / ${serverNodes.length} Healthy`}
+          value={`${healthyNodes} / ${nodes.length} Healthy`}
           subtitle="Ubuntu 24.04 • Nginx Active"
           icon={Server}
           trend="1 memory alert"

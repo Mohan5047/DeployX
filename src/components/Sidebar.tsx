@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
+import { useApp } from '../context/AppContext';
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -27,6 +28,7 @@ const navItems = [
 ];
 
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
+  const { backendConnected } = useApp();
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
@@ -86,11 +88,21 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Cluster Status
+              API Status
             </span>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Operational
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                backendConnected
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  backendConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {backendConnected ? 'Connected' : 'Local Mode'}
             </span>
           </div>
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">

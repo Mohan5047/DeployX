@@ -9,7 +9,7 @@ import {
 import { useState } from 'react';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
-import { serverNodes, type ServerNode } from '../data/mockData';
+import type { ServerNode } from '../data/mockData';
 
 function UsageBar({ label, percent }: { label: string; percent: number }) {
   const barColor =
@@ -38,8 +38,7 @@ function UsageBar({ label, percent }: { label: string; percent: number }) {
 }
 
 export function Infrastructure() {
-  const { addActivityLog, searchQuery } = useApp();
-  const [nodes, setNodes] = useState<ServerNode[]>(serverNodes);
+  const { nodes, reloadNginx, searchQuery } = useApp();
   const [reloadedNodeId, setReloadedNodeId] = useState<string | null>(null);
 
   const query = searchQuery.trim().toLowerCase();
@@ -53,17 +52,7 @@ export function Infrastructure() {
 
   const handleReloadNginx = (node: ServerNode) => {
     setReloadedNodeId(node.id);
-    addActivityLog({
-      actor: 'Mohan V',
-      action: 'Reloaded Nginx proxy',
-      target: node.name,
-      category: 'Infrastructure',
-      status: 'Success',
-      details: `Simulated graceful Nginx reload on ${node.publicIp} (${node.region}).`,
-    });
-    setNodes((prev) =>
-      prev.map((n) => (n.id === node.id ? { ...n, nginxStatus: 'Active' } : n)),
-    );
+    reloadNginx(node.id);
     window.setTimeout(() => setReloadedNodeId(null), 1500);
   };
 
