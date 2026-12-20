@@ -43,3 +43,8 @@ crash.*.log
 *.auto.tfvars
 override.tf
 override.tf.json
+
+# Backend dependencies, compiled output, and runtime JSON database
+backend/node_modules/
+backend/dist/
+backend/data/db.json
