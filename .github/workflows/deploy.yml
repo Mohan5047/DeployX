@@ -33,13 +33,21 @@ jobs:
       - name: Build production frontend bundle
         run: npm run build
 
-      - name: Validate Dockerfile & build local test image
+      - name: Install & build backend API
+        working-directory: backend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Validate Dockerfile & build local test images
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           docker build \
             -t clouddeploy-frontend:latest \
             -t "clouddeploy-frontend:v1.0.${GITHUB_RUN_NUMBER}" \
             -t "clouddeploy-frontend:sha-${SHORT_SHA}" .
+          docker build -t clouddeploy-backend:latest ./backend
 
       - name: Validate Nginx configuration syntax
         run: docker run --rm --entrypoint nginx clouddeploy-frontend:latest -t

@@ -1,10 +1,39 @@
 services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: clouddeploy-backend:1.0
+    container_name: clouddeploy-backend
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - DATA_FILE=/app/data/db.json
+    volumes:
+      - clouddeploy-data:/app/data
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
   clouddeploy-frontend:
     build:
       context: .
       dockerfile: Dockerfile
     image: clouddeploy-frontend:1.0
     container_name: clouddeploy-app
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
       - "8080:80"
     restart: unless-stopped
@@ -19,3 +48,6 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+
+volumes:
+  clouddeploy-data:
