@@ -135,7 +135,28 @@ DeployX/
 
 ---
 
-## Installation Instructions (Local Frontend)
+## Installation Instructions (Local Frontend & Backend)
+
+### 1. Start the Backend API Process (`http://localhost:4000`)
+
+```bash
+cd backend
+npm install
+npm run build
+npm start
+# Or for hot-reload development:
+npm run dev
+```
+
+Key REST endpoints served by the Express + TypeScript API:
+- `GET /api/health` — Backend liveness probe
+- `GET /api/state` — Hydrates projects, deployments, containers, nodes, logs, notifications, and settings
+- `POST /api/projects`, `PATCH /api/projects/:id/toggle`
+- `POST /api/deployments`, `POST /api/deployments/:id/rollback`
+- `PATCH /api/containers/:id/status`, `DELETE /api/containers/:id`
+- `POST /api/infrastructure/:id/reload-nginx`, `PUT /api/settings`
+
+### 2. Start the Frontend Control Plane (`http://localhost:5173`)
 
 ```bash
 git clone https://github.com/Mohan5047/DeployX.git
