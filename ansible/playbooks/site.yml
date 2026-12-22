@@ -1,0 +1,13 @@
+---
+- name: Provision and deploy full CloudDeploy stack on Ubuntu EC2
+  hosts: clouddeploy_servers
+  gather_facts: true
+  roles:
+    - role: common
+      tags: ["common", "ubuntu"]
+    - role: docker
+      tags: ["docker"]
+    - role: nginx
+      tags: ["nginx"]
+    - role: clouddeploy
+      tags: ["deploy", "app"]

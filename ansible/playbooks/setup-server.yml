@@ -1,0 +1,11 @@
+---
+- name: Bootstrap Ubuntu EC2 host with Docker and Nginx
+  hosts: clouddeploy_servers
+  gather_facts: true
+  roles:
+    - role: common
+      tags: ["common", "ubuntu"]
+    - role: docker
+      tags: ["docker"]
+    - role: nginx
+      tags: ["nginx"]

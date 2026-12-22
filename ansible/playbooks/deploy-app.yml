@@ -1,0 +1,7 @@
+---
+- name: Deploy or update CloudDeploy application containers
+  hosts: clouddeploy_servers
+  gather_facts: false
+  roles:
+    - role: clouddeploy
+      tags: ["deploy", "app"]
