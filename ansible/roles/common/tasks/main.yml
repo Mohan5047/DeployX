@@ -1,0 +1,39 @@
+---
+- name: Update apt package cache and upgrade installed packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: safe
+
+- name: Install Ubuntu baseline operational packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+
+- name: Configure system timezone
+  ansible.builtin.command: "timedatectl set-timezone {{ server_timezone }}"
+  changed_when: false
+
+- name: Configure UFW default policies
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - ufw default deny incoming
+    - ufw default allow outgoing
+  changed_when: false
+
+- name: Allow required TCP ports through UFW (SSH, HTTP, HTTPS)
+  ansible.builtin.command: "ufw allow {{ item }}/tcp"
+  loop: "{{ ufw_allowed_ports }}"
+  changed_when: false
+
+- name: Enable UFW firewall non-interactively
+  ansible.builtin.command: ufw --force enable
+  changed_when: false
+
+- name: Ensure CloudDeploy application directory exists
+  ansible.builtin.file:
+    path: "{{ clouddeploy_app_dir }}"
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0755"

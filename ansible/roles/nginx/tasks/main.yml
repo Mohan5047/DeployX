@@ -1,0 +1,41 @@
+---
+- name: Install Nginx web server
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Deploy CloudDeploy Nginx reverse proxy configuration
+  ansible.builtin.template:
+    src: clouddeploy.conf.j2
+    dest: /etc/nginx/sites-available/clouddeploy.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Enable CloudDeploy Nginx site configuration
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/clouddeploy.conf
+    dest: /etc/nginx/sites-enabled/clouddeploy.conf
+    state: link
+  notify: Reload Nginx
+
+- name: Remove default Nginx welcome site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+
+- name: Install Nginx logrotate configuration when repository copy exists
+  ansible.builtin.copy:
+    src: "{{ clouddeploy_app_dir }}/deploy/logrotate-clouddeploy"
+    dest: /etc/logrotate.d/clouddeploy
+    remote_src: true
+    mode: "0644"
+  ignore_errors: true
+
+- name: Ensure Nginx service is enabled and running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

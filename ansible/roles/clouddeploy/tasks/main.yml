@@ -1,0 +1,105 @@
+---
+- name: Clone or update CloudDeploy repository on target host
+  ansible.builtin.git:
+    repo: "{{ clouddeploy_repo_url }}"
+    dest: "{{ clouddeploy_app_dir }}"
+    version: "{{ clouddeploy_repo_branch }}"
+    force: true
+  become_user: ubuntu
+
+- name: Build and start CloudDeploy stack via Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose up -d --build --remove-orphans
+    chdir: "{{ clouddeploy_app_dir }}"
+  become_user: ubuntu
+  when: clouddeploy_mode == "compose"
+  changed_when: true
+
+- name: Validate Docker Hub namespace when deploying prebuilt registry images
+  ansible.builtin.assert:
+    that:
+      - dockerhub_namespace | length > 0
+    fail_msg: "Set dockerhub_namespace when clouddeploy_mode == 'registry'."
+  when: clouddeploy_mode == "registry"
+
+- name: Ensure Docker network exists for registry container deployment
+  ansible.builtin.command: docker network create clouddeploy-net
+  register: net_create
+  failed_when: net_create.rc != 0 and 'already exists' not in net_create.stderr
+  changed_when: net_create.rc == 0
+  when: clouddeploy_mode == "registry"
+
+- name: Pull prebuilt CloudDeploy frontend and backend images from Docker Hub
+  ansible.builtin.command: "docker pull {{ dockerhub_namespace }}/{{ item }}:{{ clouddeploy_image_tag }}"
+  loop:
+    - clouddeploy-backend
+    - clouddeploy-frontend
+  when: clouddeploy_mode == "registry"
+  changed_when: true
+
+- name: Recreate and start backend container in registry mode
+  ansible.builtin.shell: |
+    set -euo pipefail
+    docker stop clouddeploy-backend >/dev/null 2>&1 || true
+    docker rm clouddeploy-backend >/dev/null 2>&1 || true
+    docker run -d \
+      --name clouddeploy-backend \
+      --network clouddeploy-net \
+      --network-alias backend \
+      --restart unless-stopped \
+      --log-driver json-file \
+      --log-opt max-size=10m \
+      --log-opt max-file=5 \
+      -p 127.0.0.1:{{ backend_host_port }}:4000 \
+      -v clouddeploy-data:/app/data \
+      {{ dockerhub_namespace }}/clouddeploy-backend:{{ clouddeploy_image_tag }}
+  args:
+    executable: /bin/bash
+  when: clouddeploy_mode == "registry"
+  changed_when: true
+
+- name: Recreate and start frontend container in registry mode
+  ansible.builtin.shell: |
+    set -euo pipefail
+    docker stop clouddeploy-app >/dev/null 2>&1 || true
+    docker rm clouddeploy-app >/dev/null 2>&1 || true
+    docker run -d \
+      --name clouddeploy-app \
+      --network clouddeploy-net \
+      --restart unless-stopped \
+      --log-driver json-file \
+      --log-opt max-size=10m \
+      --log-opt max-file=5 \
+      -p 127.0.0.1:{{ frontend_host_port }}:80 \
+      {{ dockerhub_namespace }}/clouddeploy-frontend:{{ clouddeploy_image_tag }}
+  args:
+    executable: /bin/bash
+  when: clouddeploy_mode == "registry"
+  changed_when: true
+
+- name: Verify backend health endpoint (/api/health)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ backend_host_port }}/api/health"
+    status_code: 200
+  register: backend_health
+  retries: 10
+  delay: 3
+  until: backend_health.status == 200
+
+- name: Verify frontend health endpoint (/healthz)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ frontend_host_port }}/healthz"
+    status_code: 200
+  register: frontend_health
+  retries: 10
+  delay: 3
+  until: frontend_health.status == 200
+
+- name: Verify public Nginx reverse proxy endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nginx_listen_port }}/healthz"
+    status_code: 200
+  register: proxy_health
+  retries: 5
+  delay: 2
+  until: proxy_health.status == 200
