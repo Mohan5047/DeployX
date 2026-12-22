@@ -1,0 +1,35 @@
+---
+# Shared non-secret configuration for CloudDeploy Ansible automation
+clouddeploy_repo_url: "https://github.com/Mohan5047/DeployX.git"
+clouddeploy_repo_branch: "main"
+clouddeploy_app_dir: "/opt/clouddeploy"
+
+# Deployment mode: "compose" (build/run backend + frontend via docker compose) or "registry" (pull from Docker Hub)
+clouddeploy_mode: "compose"
+dockerhub_namespace: ""
+clouddeploy_image_tag: "latest"
+
+# Ports
+frontend_host_port: 8080
+backend_host_port: 4000
+nginx_listen_port: 80
+
+# Server & Domain
+server_timezone: "UTC"
+server_domain: "_"
+
+# Ubuntu Firewall (UFW) allowed TCP ports
+ufw_allowed_ports:
+  - "22"
+  - "80"
+  - "443"
+
+# Required Ubuntu base packages
+base_packages:
+  - ca-certificates
+  - curl
+  - git
+  - gnupg
+  - lsb-release
+  - ufw
+  - logrotate

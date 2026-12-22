@@ -48,3 +48,8 @@ override.tf.json
 backend/node_modules/
 backend/dist/
 backend/data/db.json
+
+# Ansible retry files and local unencrypted inventories/vault files
+*.retry
+ansible/inventories/*/hosts.local.ini
+ansible/**/*vault*.yml
